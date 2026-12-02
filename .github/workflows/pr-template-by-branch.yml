@@ -1,0 +1,71 @@
+name: Apply PR Template by Branch or Label
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - labeled
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  apply-template:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Select and apply a pull request template
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const pullRequest = context.payload.pull_request;
+            const templatesByLabel = {
+              "template:ci": "ci.md",
+            };
+            const labels = (pullRequest.labels ?? []).map(({ name }) => name.toLowerCase());
+            const eventLabel = context.payload.label?.name?.toLowerCase();
+            const selectedLabel = templatesByLabel[eventLabel]
+              ? eventLabel
+              : labels.find((name) => templatesByLabel[name]);
+            const currentBody = (pullRequest.body ?? "").trim();
+            const defaultTemplatePath = ".github/pull_request_template.md";
+            const getFile = async (path) => {
+              const response = await github.rest.repos.getContent({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                path,
+                ref: context.payload.repository.default_branch,
+              });
+              if (Array.isArray(response.data) || response.data.type !== "file") {
+                throw new Error(`Pull request template not found: ${path}`);
+              }
+              return Buffer.from(response.data.content, "base64").toString("utf8").trim();
+            };
+
+            let templatePath = templatesByLabel[selectedLabel];
+            if (!templatePath) {
+              const branchMatch = pullRequest.head.ref.match(/^(ci)(?:[-/]|$)/i);
+              const titleMatch = pullRequest.title.match(/^(ci)(?:\([^)]*\))?(?::|\s+-)/i);
+              if ((branchMatch?.[1] ?? titleMatch?.[1])?.toLowerCase() !== "ci") {
+                core.info("No CI branch, title, or template label matched; leaving the description unchanged.");
+                return;
+              }
+              templatePath = "ci.md";
+            }
+
+            if (currentBody) {
+              const defaultBody = await getFile(defaultTemplatePath);
+              const selectedBody = await getFile(`.github/PULL_REQUEST_TEMPLATE/${templatePath}`);
+              if (currentBody !== defaultBody && currentBody !== selectedBody) {
+                core.info("The PR description has been edited; preserving it.");
+                return;
+              }
+            }
+
+            const body = await getFile(`.github/PULL_REQUEST_TEMPLATE/${templatePath}`);
+            await github.rest.pulls.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pullRequest.number,
+              body,
+            });
