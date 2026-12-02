@@ -1,4 +1,4 @@
-## Chore
+## Summary
 
 Describe the maintenance or repository housekeeping change.
 
