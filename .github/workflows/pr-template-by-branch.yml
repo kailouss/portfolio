@@ -21,6 +21,17 @@ jobs:
             const pullRequest = context.payload.pull_request;
             const templatesByLabel = {
               "template:ci": "ci.md",
+              "template:chore": "chore.md",
+              "template:feature": "feature.md",
+              "template:fix": "fix.md",
+              "template:refactor": "refactor.md",
+            };
+            const templatesByType = {
+              chore: "chore.md",
+              feature: "feature.md",
+              feat: "feature.md",
+              fix: "fix.md",
+              refactor: "refactor.md",
             };
             const labels = (pullRequest.labels ?? []).map(({ name }) => name.toLowerCase());
             const eventLabel = context.payload.label?.name?.toLowerCase();
@@ -44,13 +55,14 @@ jobs:
 
             let templatePath = templatesByLabel[selectedLabel];
             if (!templatePath) {
-              const branchMatch = pullRequest.head.ref.match(/^(ci)(?:[-/]|$)/i);
-              const titleMatch = pullRequest.title.match(/^(ci)(?:\([^)]*\))?(?::|\s+-)/i);
-              if ((branchMatch?.[1] ?? titleMatch?.[1])?.toLowerCase() !== "ci") {
-                core.info("No CI branch, title, or template label matched; leaving the description unchanged.");
+              const branchMatch = pullRequest.head.ref.match(/^(chore|feature|feat|fix|refactor|ci)(?:[-/]|$)/i);
+              const titleMatch = pullRequest.title.match(/^(chore|feature|feat|fix|refactor|ci)(?:\([^)]*\))?(?::|\s+-)/i);
+              const changeType = (branchMatch?.[1] ?? titleMatch?.[1])?.toLowerCase();
+              templatePath = templatesByType[changeType];
+              if (!templatePath) {
+                core.info("No recognized branch, title, or template label matched; leaving the description unchanged.");
                 return;
               }
-              templatePath = "ci.md";
             }
 
             if (currentBody) {
