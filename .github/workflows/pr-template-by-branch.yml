@@ -64,7 +64,39 @@ jobs:
               }
             }
 
-            const body = await getFile(`.github/PULL_REQUEST_TEMPLATE/${templatePath}`);
+            const templateBody = await getFile(`.github/PULL_REQUEST_TEMPLATE/${templatePath}`);
+            const parseSections = (markdown) => {
+              const headings = [...markdown.matchAll(/^##\s+(.+?)\s*$/gm)];
+              const sections = headings.map((match, index) => {
+                const bodyStart = match.index + match[0].length;
+                const bodyEnd = headings[index + 1]?.index ?? markdown.length;
+                const heading = match[1].trim();
+                return {
+                  heading,
+                  key: heading.toLowerCase(),
+                  body: markdown.slice(bodyStart, bodyEnd).trim(),
+                };
+              });
+
+              return {
+                preamble: headings.length ? markdown.slice(0, headings[0].index).trim() : markdown.trim(),
+                sections,
+              };
+            };
+            const existing = parseSections(pullRequest.body ?? "");
+            const template = parseSections(templateBody);
+            const existingSections = new Map(existing.sections.map(({ key, body }) => [key, body]));
+            const body = [
+              template.preamble,
+              ...template.sections.map(({ heading, key, body: templateSection }) => {
+                const sectionBody = existingSections.get(key) ?? templateSection;
+                return `## ${heading}\n\n${sectionBody}`;
+              }),
+            ]
+              .filter(Boolean)
+              .join("\n\n")
+              .trim();
+
             await github.rest.pulls.update({
               owner: context.repo.owner,
               repo: context.repo.repo,
