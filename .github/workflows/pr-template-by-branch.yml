@@ -32,6 +32,7 @@ jobs:
               feat: "feature.md",
               fix: "fix.md",
               refactor: "refactor.md",
+              ci: "ci.md",
             };
             const labels = (pullRequest.labels ?? []).map(({ name }) => name.toLowerCase());
             const eventLabel = context.payload.label?.name?.toLowerCase();
